@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live User Login Dashboard</title>
+  <style>
+    :root{--bg:#f3f6fb;--card:#fff;--ink:#172033;--muted:#687386;--blue:#315efb;--green:#159b68;--red:#d64545;--line:#e6eaf1}
+    *{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--ink)}
+    .wrap{max-width:1050px;margin:0 auto;padding:28px 16px 50px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+    h1{font-size:25px;margin:0 0 5px}.sub{color:var(--muted);font-size:14px}.pill{font-size:12px;background:#e5f7ef;color:#08784e;padding:7px 11px;border-radius:30px}
+    .grid{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:21px;box-shadow:0 8px 28px #1720330a}
+    h2{font-size:18px;margin:0 0 17px}.field{margin-bottom:14px}label{display:block;font-size:13px;font-weight:700;margin-bottom:7px}
+    input{width:100%;padding:12px 13px;border:1px solid #d8deea;border-radius:9px;font-size:15px;outline:none}
+    input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #315efb18}
+    button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;font-size:14px;cursor:pointer}
+    .primary{background:var(--blue);color:#fff;width:100%}.secondary{background:#edf1ff;color:#284bd0}.danger{background:#fff0f0;color:var(--red)}
+    button:disabled{opacity:.55;cursor:not-allowed}.hint{font-size:12px;line-height:1.5;color:var(--muted);margin:13px 0 0}
+    .status{font-size:13px;margin-top:12px;line-height:1.5}.error{color:var(--red)}.success{color:var(--green)}
+    .dash-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.count{font-size:13px;color:var(--muted)}
+    .tools{display:flex;gap:8px;margin-bottom:14px}.tools input{flex:1;min-width:0}
+    .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:570px}th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);font-size:13px}
+    th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+    .online{display:inline-flex;align-items:center;gap:6px;color:var(--green);font-weight:700}.dot{width:8px;height:8px;background:#18ad73;border-radius:50%}
+    .empty{text-align:center;color:var(--muted);padding:32px 10px;font-size:14px}.actions{display:flex;gap:6px}
+    .actions button{padding:7px 9px;font-size:12px}.logged{display:none;align-items:center;gap:10px}.logged span{font-size:13px;color:var(--muted)}
+    .foot{text-align:center;color:var(--muted);font-size:11px;margin-top:18px}
+    @media(max-width:780px){.grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.card{padding:17px}.dash-head{align-items:flex-start}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div><h1>Live User Dashboard</h1><div class="sub">Shared live view of currently logged-in users</div></div>
+    <div class="pill" id="connection">Connecting…</div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h2 id="formTitle">User Login</h2>
+      <form id="loginForm">
+        <div class="field"><label for="idNumber">ID Number (Primary Key)</label><input id="idNumber" required maxlength="60" autocomplete="off" placeholder="Enter your unique ID"></div>
+        <div class="field"><label for="username">Username</label><input id="username" required maxlength="80" autocomplete="name" placeholder="Enter your name"></div>
+        <div class="field"><label for="storeName">Store Name</label><input id="storeName" required maxlength="100" autocomplete="organization" placeholder="Enter your store name"></div>
+        <button class="primary" id="loginButton" type="submit">Login / Update Details</button>
+      </form>
+      <div id="formMessage" class="status" role="status"></div>
+      <p class="hint">Use your own unique ID number. Logging in again with the same ID updates that user's details. The dashboard is shared with everyone who has this website link.</p>
+      <div class="logged" id="loggedPanel">
+        <span id="loggedText"></span>
+        <button class="danger" id="logoutButton" type="button">Logout</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="dash-head"><div><h2 style="margin-bottom:5px">Current Login Dashboard</h2><div class="count" id="userCount">0 users online</div></div><button class="secondary" id="refreshButton" type="button">Refresh</button></div>
+      <div class="tools"><input id="searchBox" placeholder="Search ID, username or store…" aria-label="Search users"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID Number</th><th>Username</th><th>Store Name</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="userRows"><tr><td colspan="5" class="empty">Connecting to database…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="hint">The list updates automatically when users log in, update details, or disconnect. A user can edit a record from this dashboard.</div>
+    </section>
+  </main>
+  <div class="foot">Live dashboard powered by Firebase Realtime Database</div>
+</div>
+
+<!-- Firebase compatibility SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+/*
+  SETUP REQUIRED:
+  1. Create a Firebase project and enable Realtime Database + Anonymous Authentication.
+  2. Replace the values below with your Firebase Web App configuration.
+  3. Create the Realtime Database rules shown in the setup instructions.
+*/
+/*const firebaseConfig = {
+  apiKey: "PASTE_YOUR_API_KEY",
+  authDomain: "PASTE_YOUR_PROJECT_ID.firebaseapp.com",
+  databaseURL: "https://PASTE_YOUR_DATABASE_NAME.REGION.firebasedatabase.app",
+  projectId: "PASTE_YOUR_PROJECT_ID",
+  storageBucket: "PASTE_YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID",
+  appId: "PASTE_YOUR_APP_ID"
+};*/
+  const firebaseConfig = {
+  apiKey: "PASTE_YOUR_API_KEY",
+  authDomain: "PASTE_YOUR_PROJECT_ID.firebaseapp.com",
+  databaseURL: "https://PASTE_YOUR_DATABASE_NAME.REGION.firebasedatabase.app",
+  projectId: "PASTE_YOUR_PROJECT_ID",
+  storageBucket: "PASTE_YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID",
+  appId: "PASTE_YOUR_APP_ID"
+};
+
+const $ = id => document.getElementById(id);
+let db, auth, currentUser = null, usersRef = null, usersCache = {};
+
+function message(text, type="") {
+  $("formMessage").textContent = text;
+  $("formMessage").className = "status " + type;
+}
+function safeText(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function setConnection(text, good=false) {
+  $("connection").textContent = text;
+  $("connection").style.background = good ? "#e5f7ef" : "#fff3df";
+  $("connection").style.color = good ? "#08784e" : "#8b5b0b";
+}
+function validId(id) {
+  return id.length > 0 && !/[.#$[\]/]/.test(id);
+}
+function renderUsers() {
+  const q = $("searchBox").value.trim().toLowerCase();
+  const list = Object.entries(usersCache).filter(([id,u]) =>
+    [id,u.username,u.storeName].some(v => String(v || "").toLowerCase().includes(q))
+  ).sort((a,b) => a[0].localeCompare(b[0]));
+  $("userCount").textContent = `${Object.keys(usersCache).length} user${Object.keys(usersCache).length===1?"":"s"} online`;
+  if (!list.length) {
+    $("userRows").innerHTML = `<tr><td colspan="5" class="empty">${q ? "No matching users found." : "No users are currently logged in."}</td></tr>`;
+    return;
+  }
+  $("userRows").innerHTML = list.map(([id,u]) => `
+    <tr>
+      <td>${safeText(id)}</td><td>${safeText(u.username)}</td><td>${safeText(u.storeName)}</td>
+      <td><span class="online"><span class="dot"></span>Online</span></td>
+      <td><div class="actions"><button class="secondary" data-edit="${encodeURIComponent(id)}" type="button">Edit</button></div></td>
+    </tr>`).join("");
+}
+async function login(event) {
+  event.preventDefault();
+  const id = $("idNumber").value.trim();
+  const username = $("username").value.trim();
+  const storeName = $("storeName").value.trim();
+  if (!validId(id)) return message("ID cannot be empty or contain . # $ [ ] or / characters.", "error");
+  if (!username || !storeName) return message("Please complete all fields.", "error");
+  if (!auth.currentUser) return message("Database is not connected. Check your Firebase setup.", "error");
+
+  $("loginButton").disabled = true;
+  try {
+    const recordRef = db.ref("activeUsers/" + id);
+    const record = { idNumber:id, username, storeName, loggedInAt: firebase.database.ServerValue.TIMESTAMP, sessionUid:auth.currentUser.uid };
+    await recordRef.set(record);
+    await recordRef.onDisconnect().remove();
+    currentUser = id;
+    $("loggedPanel").style.display = "flex";
+    $("loggedText").textContent = "Logged in as " + username;
+    $("formTitle").textContent = "Update Your Details";
+    message("Login successful. Your details are now visible on the shared dashboard.", "success");
+  } catch (err) {
+    message("Could not save your login: " + err.message, "error");
+  } finally {
+    $("loginButton").disabled = false;
+  }
+}
+async function logout() {
+  if (!currentUser) return;
+  const id = currentUser;
+  try { await db.ref("activeUsers/" + id).remove(); } catch(e) { message("Logout error: " + e.message, "error"); }
+  currentUser = null;
+  $("loggedPanel").style.display = "none";
+  $("formTitle").textContent = "User Login";
+  message("You have logged out.", "success");
+}
+async function editUser(id) {
+  const user = usersCache[id];
+  if (!user) return;
+  const username = prompt("Update username:", user.username || "");
+  if (username === null) return;
+  const storeName = prompt("Update store name:", user.storeName || "");
+  if (storeName === null) return;
+  if (!username.trim() || !storeName.trim()) return alert("Username and store name cannot be empty.");
+  try {
+    await db.ref("activeUsers/" + id).update({username:username.trim(), storeName:storeName.trim()});
+    if (currentUser === id) $("loggedText").textContent = "Logged in as " + username.trim();
+  } catch(err) { alert("Update failed: " + err.message); }
+}
+
+$("loginForm").addEventListener("submit", login);
+$("logoutButton").addEventListener("click", logout);
+$("searchBox").addEventListener("input", renderUsers);
+$("refreshButton").addEventListener("click", renderUsers);
+$("userRows").addEventListener("click", e => {
+  const btn = e.target.closest("[data-edit]");
+  if (btn) editUser(decodeURIComponent(btn.dataset.edit));
+});
+
+try {
+  if (firebaseConfig.apiKey.startsWith("PASTE_") || firebaseConfig.projectId.startsWith("PASTE_")) {
+    setConnection("Firebase setup required");
+    message("Add your Firebase project configuration in index.html to activate the shared database.", "error");
+    $("userRows").innerHTML = `<tr><td colspan="5" class="empty">Waiting for Firebase configuration.</td></tr>`;
+  } else {
+    firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    db = firebase.database();
+    usersRef = db.ref("activeUsers");
+    auth.signInAnonymously().then(() => {
+      setConnection("Database connected", true);
+      usersRef.on("value", snapshot => {
+        usersCache = snapshot.val() || {};
+        renderUsers();
+      }, err => {
+        setConnection("Database error");
+        message("Database read error: " + err.message, "error");
+      });
+    }).catch(err => {
+      setConnection("Authentication error");
+      message("Firebase sign-in failed: " + err.message, "error");
+    });
+  }
+} catch (err) {
+  setConnection("Setup error");
+  message("Firebase setup error: " + err.message, "error");
+}
+</script>
+</body>
+</html>
